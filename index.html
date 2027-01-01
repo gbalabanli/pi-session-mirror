@@ -260,7 +260,7 @@ function demoEvents() {
 		{ v: 1, type: "user", ts: now - 5 * 60 * MIN + 2000, runId: "r0", text: "check the dist folder" },
 		{ v: 1, type: "tool", ts: now - 5 * 60 * MIN + 4000, id: "t0", runId: "r0", name: "bash", state: "done", input: "ls dist", output: "ls: dist: No such file or directory", durationMs: 230 },
 		{ v: 1, type: "assistant", ts: now - 5 * 60 * MIN + 6000, runId: "r0", text: "The dist folder does not exist. It looks like the build output has not been produced yet.", stopReason: "end_turn" },
-		{ v: 1, type: "run", ts: now - 5 * 60 * MIN + 7000, id: "r0", state: "aborted", durationMs: 7000, aborted: true },
+		{ v: 1, type: "run", ts: now - 5 * 60 * MIN + 7000, id: "r0", state: "aborted", durationMs: 7000, aborted: true, project: "demo" },
 
 		// r1 — a run that completed 3 minutes ago (the latest "notification")
 		{ v: 1, type: "run", ts: now - 3 * MIN - 42700, id: "r1", state: "running" },
@@ -268,10 +268,10 @@ function demoEvents() {
 		{ v: 1, type: "tool", ts: now - 3 * MIN - 39000, runId: "r1", id: "t1", name: "bash", state: "done", input: "npm test", output: "70 tests · 69 passed · 1 skipped · 0 failed", durationMs: 8400 },
 		{ v: 1, type: "tool", ts: now - 3 * MIN - 30000, runId: "r1", id: "t2", name: "edit", state: "done", input: "README.md (install section)", output: "1 file updated", durationMs: 180 },
 		{ v: 1, type: "assistant", ts: now - 3 * MIN - 25000, runId: "r1", text: "Tests pass and the README install section now reflects the new config fields. Changes:\n\n1. Added the `mirrorEnabled` field\n2. Rewrote the Gist settings section\n\nAll package tests are green.", stopReason: "end_turn" },
-		{ v: 1, type: "run", ts: now - 3 * MIN, id: "r1", state: "settled", durationMs: 42700, aborted: false },
+		{ v: 1, type: "run", ts: now - 3 * MIN, id: "r1", state: "settled", durationMs: 42700, aborted: false, project: "demo" },
 
 		// r2 — currently running
-		{ v: 1, type: "run", ts: now - 12000, id: "r2", state: "running" },
+		{ v: 1, type: "run", ts: now - 12000, id: "r2", state: "running", project: "demo" },
 		{ v: 1, type: "user", ts: now - 11000, runId: "r2", text: "Start writing the gist client for Phase 04" },
 		{ v: 1, type: "tool", ts: now - 9000, id: "t3", runId: "r2", name: "write", state: "running", input: "src/gist.ts" },
 	];
@@ -453,6 +453,7 @@ function renderHero(v) {
 		? "duration: " + fmtDur(Date.now() - v.lastRun.ts) + " (still running)"
 		: "duration: " + fmtDur(v.lastRun?.durationMs);
 	const meta = [
+		(v.lastRun?.project || v.session.project) ? "📁 " + (v.lastRun?.project || v.session.project) : "",
 		v.session.model ? "🤖 " + v.session.model : "",
 		dur,
 		v.lastRun && v.lastRun.aborted ? "· cancelled with Esc" : "",
@@ -518,7 +519,8 @@ function renderNotifications(v) {
 		const st = RUN_STATE[it.r.state] || RUN_STATE.settled;
 		const icon = RUN_EMOJI[it.r.state] || "✅";
 		const live = it.r.state === "running";
-		const dur = (live ? fmtDur(Date.now() - it.r.ts) + " · " : fmtDur(it.r.durationMs) + " · ") + fmtRel(it.r.ts);
+		const proj = it.r.project ? "📁 " + it.r.project + " · " : "";
+		const dur = proj + (live ? fmtDur(Date.now() - it.r.ts) + " · " : fmtDur(it.r.durationMs) + " · ") + fmtRel(it.r.ts);
 		const expandable = Boolean(it.summary);
 		html +=
 			'<div class="card nrow' + (expandable ? "" : " noexpand") + '"' + (expandable ? ' data-expand' : '') + ">" +
