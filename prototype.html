@@ -119,6 +119,38 @@
   }
   #banner.show{ display:block; }
   #banner button{ border:0; background:none; color:inherit; font:inherit; font-weight:600; cursor:pointer; padding:0; margin-left:6px; text-decoration:underline; }
+  /* ---- Logs (messaging view) ---- */
+  .chatwrap{ display:flex; flex-direction:column; gap:10px; padding-bottom:88px; }
+  .msgrow{ display:flex; }
+  .msgrow.user{ justify-content:flex-end; }
+  .msgrow.pi{ justify-content:flex-start; }
+  .msgrow.sys{ justify-content:center; }
+  .msgcol{ max-width:86%; display:flex; flex-direction:column; }
+  .msgrow.user .msgcol{ align-items:flex-end; }
+  .bub{ padding:10px 14px; }
+  .bub-user{
+    background:var(--tg-theme-button-color, #3390ec);
+    color:var(--tg-theme-button-text-color, #ffffff);
+    border-radius:16px; border-bottom-right-radius:6px;
+    white-space:pre-wrap; word-break:break-word;
+  }
+  .bub-pi{ color:var(--text); padding:2px 4px; white-space:pre-wrap; word-break:break-word; }
+  .bub-time{ margin-top:3px; font-size:11px; color:var(--hint); }
+  .syschip{ background:var(--card); border-radius:12px; padding:8px 12px; width:100%; }
+  .chatbar{
+    position:fixed; bottom:0; left:50%; transform:translateX(-50%);
+    width:100%; max-width:640px; z-index:20;
+    padding:10px 14px calc(10px + env(safe-area-inset-bottom));
+    background:var(--bg);
+  }
+  .chatbarbtn{
+    width:100%; border:0; cursor:pointer; font:inherit; font-size:14px; font-weight:600;
+    padding:12px 0; border-radius:12px;
+    background:var(--tg-theme-button-color, #3390ec);
+    color:var(--tg-theme-button-text-color, #ffffff);
+  }
+  .chatbarbtn:active{ opacity:.85; }
+
   footer{ margin:18px 0 12px; color:var(--hint); font-size:11px; text-align:center; word-break:break-all; }
   .demoBadge{ display:inline-block; margin-left:6px; border:1px solid rgba(226,163,54,.5); color:var(--warn); border-radius:8px; padding:1px 7px; font-size:10px; vertical-align:1px; }
   .empty{ color:var(--hint); text-align:center; padding:22px 0; }
@@ -134,7 +166,7 @@
     </div>
     <nav class="navscroll" role="tablist" id="nav">
       <button class="navlink active" data-tab="home" role="tab" aria-selected="true">Home</button>
-      <button class="navlink" data-tab="chat" role="tab" aria-selected="false">Chat</button>
+      <button class="navlink" data-tab="logs" role="tab" aria-selected="false">Logs</button>
       <button class="navlink" data-tab="stats" role="tab" aria-selected="false">Stats</button>
     </nav>
     <button id="refresh" title="Refresh" aria-label="Refresh">⟳</button>
@@ -143,9 +175,13 @@
   <main id="content">
     <div id="banner"></div>
     <section id="tab-home" role="tabpanel" aria-label="Home"></section>
-    <section id="tab-chat" role="tabpanel" aria-label="Chat" hidden></section>
+    <section id="tab-logs" role="tabpanel" aria-label="Logs" hidden></section>
     <section id="tab-stats" role="tabpanel" aria-label="Stats" hidden></section>
   </main>
+
+  <div class="chatbar" id="chatbar" hidden>
+    <button class="chatbarbtn" id="jumpLatest">↓ Latest</button>
+  </div>
 
   <footer id="footerLine"></footer>
 
@@ -290,7 +326,9 @@ const el = {
 	refresh: document.getElementById("refresh"),
 	demoBadge: document.getElementById("demoBadge"),
 	home: document.getElementById("tab-home"),
-	chat: document.getElementById("tab-chat"),
+	logs: document.getElementById("tab-logs"),
+	chatbar: document.getElementById("chatbar"),
+	jump: document.getElementById("jumpLatest"),
 	stats: document.getElementById("tab-stats"),
 	tabs: Array.from(document.querySelectorAll(".navlink")),
 };
@@ -489,30 +527,40 @@ function renderStats(v, metaText, updatedText) {
 	el.stats.innerHTML = html;
 }
 
-function renderChat(v, metaText) {
-	let html = "<h2>Current run</h2>" + '<div class="meta">' + esc(metaText) + "</div>";
+function renderLogs(v, metaText) {
+	let html = '<div class="meta" style="text-align:center">' + esc(metaText) + "</div>";
+	html += '<div class="chatwrap">';
 	const merged = mergeTools(v.timeline);
 	if (!merged.length) {
 		html += '<div class="empty">No detail events for the latest run.</div>';
 	} else {
 		for (const e of merged) {
 			if (e.type === "user") {
-				html += card("👤", "User", '<div class="body">' + esc(e.text) + "</div>", fmtRel(e.ts));
+				html +=
+					'<div class="msgrow user"><div class="msgcol">' +
+					'<div class="bub bub-user" data-clamp>' + esc(e.text) + "</div>" +
+					'<div class="bub-time">' + fmtRel(e.ts) + "</div></div></div>";
 			} else if (e.type === "tool") {
 				const icon = TOOL_ICON[e.name] || TOOL_DEFAULT_ICON;
 				const dur = e.durationMs != null ? " · " + fmtDur(e.durationMs) : "";
-				const parts = [
-					e.input != null ? '<pre class="mono">' + esc(e.input) + "</pre>" : "",
-					e.output != null ? '<pre class="mono">' + esc(e.output) + "</pre>" : "",
-				].join("");
-				html += card(icon, esc(e.name || "tool"), parts, toolBadge(e) + "<span>" + fmtRel(e.ts) + dur + "</span>");
+				html +=
+					'<div class="msgrow sys"><div class="syschip">' +
+					'<div class="head"><span>' + icon + '</span><span class="who">' + esc(e.name || "tool") + "</span>" +
+					'<span class="right">' + toolBadge(e) + "<span>" + fmtRel(e.ts) + dur + "</span></span></div>" +
+					(e.input != null ? '<pre class="mono">' + esc(e.input) + "</pre>" : "") +
+					(e.output != null ? '<pre class="mono">' + esc(e.output) + "</pre>" : "") +
+					"</div></div>";
 			} else if (e.type === "assistant") {
 				const sr = e.stopReason === "error" ? "error · " : "";
-				html += card("🤖", "Assistant", '<div class="body clamp" data-clamp>' + esc(e.text) + "</div>", sr + fmtRel(e.ts));
+				html +=
+					'<div class="msgrow pi"><div class="msgcol">' +
+					'<div class="bub-pi" data-clamp>' + esc(e.text) + "</div>" +
+					'<div class="bub-time">' + sr + fmtRel(e.ts) + "</div></div></div>";
 			}
 		}
 	}
-	el.chat.innerHTML = html;
+	html += "</div>";
+	el.logs.innerHTML = html;
 }
 
 function renderHome(v) {
@@ -572,7 +620,7 @@ function render() {
 	const updatedText = "Updated: " + (lastUpdate ? fmtRel(lastUpdate) : "—");
 
 	renderStats(v, metaText, updatedText);
-	renderChat(v, metaText);
+	renderLogs(v, metaText);
 	renderHome(v);
 	bindCards();
 }
@@ -593,9 +641,10 @@ function safeHost(url) {
 /* ------------------------------------------------------------------- tabs */
 
 function switchTab(name) {
-	for (const panel of [el.home, el.chat, el.stats]) {
+	for (const panel of [el.home, el.logs, el.stats]) {
 		panel.hidden = panel.id !== "tab-" + name;
 	}
+	el.chatbar.hidden = name !== "logs";
 	for (const btn of el.tabs) {
 		const active = btn.dataset.tab === name;
 		btn.classList.toggle("active", active);
@@ -605,6 +654,9 @@ function switchTab(name) {
 for (const btn of el.tabs) {
 	btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 }
+el.jump.addEventListener("click", () => {
+	window.scrollTo({ top: document.documentElement.scrollHeight, behavior: "smooth" });
+});
 
 /* ------------------------------------------------------------------ timer */
 
