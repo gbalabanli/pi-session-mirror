@@ -1,0 +1,627 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+<title>Pi Detail — Prototype</title>
+<!-- Telegram Mini App SDK (theme CSS variables + WebApp API) -->
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+<style>
+  :root{
+    /* Telegram theme variables with standalone-browser fallbacks */
+    --bg:      var(--tg-theme-bg-color, #17212b);
+    --bg2:     var(--tg-theme-secondary-bg-color, #1f2b38);
+    --card:    var(--tg-theme-section-bg-color, var(--bg2));
+    --text:    var(--tg-theme-text-color, #ffffff);
+    --hint:    var(--tg-theme-hint-color, #7d8e9e);
+    --accent:  var(--tg-theme-link-color, #62bcf9);
+    --ok:   #3ecf6f;
+    --err:  #ef5b5b;
+    --warn: #e2a336;
+    --run:  #62bcf9;
+  }
+  *{ box-sizing:border-box; }
+  html,body{ margin:0; padding:0; }
+  body{
+    background:var(--bg); color:var(--text);
+    font:15px/1.45 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    max-width:640px; margin:0 auto;
+    padding: max(10px, env(safe-area-inset-top)) 14px 0;
+  }
+  /* ---- Top bar: one line, horizontally scrollable text-link tabs ---- */
+  .topbar{
+    position:sticky; top:0; z-index:20;
+    display:flex; align-items:center; gap:10px;
+    margin:0 -14px; padding:10px 10px 10px 14px;
+    background:var(--bg);
+    border-bottom:1px solid rgba(127,142,158,.12);
+  }
+  .statuschip{ display:flex; align-items:center; gap:7px; font-size:13px; font-weight:600; white-space:nowrap; flex:0 0 auto; }
+  .navscroll{
+    display:flex; gap:4px; overflow-x:auto; flex:1 1 auto;
+    scrollbar-width:none; -webkit-overflow-scrolling:touch;
+  }
+  .navscroll::-webkit-scrollbar{ display:none; }
+  .navlink{
+    flex:0 0 auto; border:0; background:none; cursor:pointer;
+    color:var(--hint); font:inherit; font-size:14px; font-weight:600;
+    padding:7px 14px; border-radius:10px; white-space:nowrap;
+  }
+  .navlink.active{
+    background:var(--tg-theme-button-color, #3390ec);
+    color:var(--tg-theme-button-text-color, #ffffff);
+  }
+  #refresh{
+    border:0; background:var(--bg2); color:var(--accent);
+    font-size:18px; line-height:1; width:36px; height:36px;
+    border-radius:50%; cursor:pointer; flex:0 0 auto;
+  }
+  #refresh.spin{ animation:spin .8s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .dot{ width:10px; height:10px; border-radius:50%; background:var(--hint); flex:0 0 auto; }
+  .dot.lg{ width:14px; height:14px; }
+  .dot.ok{ background:var(--ok); } .dot.err{ background:var(--err); }
+  .dot.warn{ background:var(--warn); }
+  .dot.run{ background:var(--run); animation:pulse 1.2s ease-in-out infinite; }
+  @keyframes pulse{ 50%{ opacity:.35; } }
+  .meta{ margin-top:8px; color:var(--hint); font-size:13px; word-break:break-word; }
+  .updated{ margin-top:2px; color:var(--hint); font-size:12px; }
+  section{ margin-top:16px; }
+  h2{ font-size:12px; text-transform:uppercase; letter-spacing:.8px; color:var(--hint); margin:0 0 8px; font-weight:600; }
+  .card{ background:var(--card); border-radius:14px; padding:12px 14px; margin-bottom:8px; }
+  .head{ display:flex; align-items:center; gap:8px; font-size:13px; color:var(--hint); }
+  .who{ font-weight:600; color:var(--text); font-size:14px; }
+  .right{ margin-left:auto; display:flex; align-items:center; gap:8px; font-size:12px; flex:0 0 auto; }
+  .badge{ border-radius:8px; padding:2px 8px; font-size:11px; font-weight:600; white-space:nowrap; }
+  .badge.ok{   background:rgba(62,207,111,.16);  color:var(--ok); }
+  .badge.err{  background:rgba(239,91,91,.16);   color:var(--err); }
+  .badge.warn{ background:rgba(226,163,54,.16);  color:var(--warn); }
+  .badge.run{  background:rgba(98,188,249,.16);  color:var(--run); }
+  .body{ margin-top:8px; white-space:pre-wrap; word-break:break-word; }
+  .clamp{ max-height:110px; overflow:hidden; cursor:pointer; }
+  .clamp.open{ max-height:none; }
+  pre.mono{
+    margin:8px 0 0; padding:8px 10px; border-radius:8px;
+    background:rgba(127,142,158,.12); color:var(--text);
+    font:12px/1.45 ui-monospace, SFMono-Regular, Consolas, Menlo, monospace;
+    white-space:pre-wrap; word-break:break-word; max-height:180px; overflow:hidden;
+  }
+  /* Hero card = "the notification, enlarged" (Dashboard tab) */
+  .hero{ padding:14px 16px; }
+  .heroTop{ display:flex; align-items:center; gap:10px; }
+  .heroState{ font-weight:700; font-size:16px; }
+  .heroDur{ margin-left:auto; color:var(--hint); font-size:14px; font-variant-numeric:tabular-nums; }
+  .heroMeta{ margin-top:6px; color:var(--hint); font-size:13px; word-break:break-word; }
+  .heroSummary{ margin-top:10px; border-top:1px solid rgba(127,142,158,.18); padding-top:10px; white-space:pre-wrap; word-break:break-word; color:var(--text); }
+  .heroSummary.empty{ color:var(--hint); font-style:italic; }
+  /* Stat chips (Dashboard tab) */
+  .chips{ display:flex; gap:8px; margin-top:2px; }
+  .chip{ flex:1; background:var(--card); border-radius:12px; padding:10px 6px; text-align:center; }
+  .chip .n{ font-size:18px; font-weight:700; font-variant-numeric:tabular-nums; }
+  .chip .l{ font-size:11px; color:var(--hint); margin-top:2px; }
+  .chip.ok .n{ color:var(--ok); } .chip.err .n{ color:var(--err); } .chip.run .n{ color:var(--run); }
+  /* Notification list (Notifications tab) */
+  .nrow{ cursor:default; }
+  .nrow[data-expand]{ cursor:pointer; }
+  .nhead{ display:flex; align-items:center; gap:8px; }
+  .ntitle{ font-weight:600; font-size:14px; }
+  .hmeta{ color:var(--hint); font-size:12px; white-space:nowrap; margin-left:auto; flex:0 0 auto; font-variant-numeric:tabular-nums; }
+  .nsum-snippet{ margin-top:6px; color:var(--text); font-size:14px;
+    display:-webkit-box; -webkit-line-clamp:2; -webkit-box-orient:vertical; overflow:hidden; }
+  .nsum{ display:none; margin-top:8px; border-top:1px solid rgba(127,142,158,.18); padding-top:8px;
+    white-space:pre-wrap; word-break:break-word; font-size:14px; }
+  .nmore{ display:block; margin-top:6px; color:var(--accent); font-size:11px; }
+  .nrow.open .nsum{ display:block; }
+  .nrow.open .nmore{ display:none; }
+  #banner{
+    margin-top:12px; border-radius:12px; padding:10px 12px; font-size:13px;
+    background:rgba(239,91,91,.14); color:var(--err); display:none;
+  }
+  #banner.show{ display:block; }
+  #banner button{ border:0; background:none; color:inherit; font:inherit; font-weight:600; cursor:pointer; padding:0; margin-left:6px; text-decoration:underline; }
+  footer{ margin:18px 0 12px; color:var(--hint); font-size:11px; text-align:center; word-break:break-all; }
+  .demoBadge{ display:inline-block; margin-left:6px; border:1px solid rgba(226,163,54,.5); color:var(--warn); border-radius:8px; padding:1px 7px; font-size:10px; vertical-align:1px; }
+  .empty{ color:var(--hint); text-align:center; padding:22px 0; }
+  main{ padding-bottom: 20px; }
+  #banner{ margin-top:10px; }
+</style>
+</head>
+<body>
+  <header class="topbar">
+    <div class="statuschip">
+      <span class="dot" id="stateDot"></span><span id="stateText">loading…</span>
+      <span class="demoBadge" id="demoBadge" hidden>sample data</span>
+    </div>
+    <nav class="navscroll" role="tablist" id="nav">
+      <button class="navlink active" data-tab="home" role="tab" aria-selected="true">Home</button>
+      <button class="navlink" data-tab="chat" role="tab" aria-selected="false">Chat</button>
+      <button class="navlink" data-tab="stats" role="tab" aria-selected="false">Stats</button>
+    </nav>
+    <button id="refresh" title="Refresh" aria-label="Refresh">⟳</button>
+  </header>
+
+  <main id="content">
+    <div id="banner"></div>
+    <section id="tab-home" role="tabpanel" aria-label="Home"></section>
+    <section id="tab-chat" role="tabpanel" aria-label="Chat" hidden></section>
+    <section id="tab-stats" role="tabpanel" aria-label="Stats" hidden></section>
+  </main>
+
+  <footer id="footerLine"></footer>
+
+  <noscript>This app requires JavaScript.</noscript>
+
+<script>
+"use strict";
+
+/* ============================================================================
+ * Pi Detail — Telegram Mini App (read-only, three tabs)
+ * The notification = the headline (v1 message) · This app = its detailed view.
+ * Tabs: Dashboard · Detail · Notifications
+ * Data source: GitHub Gist raw URL (JSONL). No token in the client.
+ * ========================================================================== */
+
+/** Leave empty to open with built-in sample data (demo mode).
+ *  Accepted formats:
+ *   - full raw URL:  https://gist.githubusercontent.com/<user>/<id>/raw/session.jsonl
+ *   - gist page:     https://gist.github.com/<user>/<id>
+ *   - shorthand:     <user>/<id>                                       */
+const DEFAULT_TARGET = "";
+
+const MAX_EVENTS = 300;
+const REFRESH_MS = 5000;
+
+const TOOL_ICON = {
+	bash: "⌨️", read: "📖", edit: "✏️", write: "📝",
+	grep: "🔎", glob: "🔎", list: "📂", browser: "🌐",
+};
+const TOOL_DEFAULT_ICON = "🔧";
+
+const RUN_STATE = {
+	running: { label: "Running…",   cls: "run",  dot: "run"  },
+	settled: { label: "Completed",  cls: "ok",   dot: "ok"   },
+	aborted: { label: "Cancelled",  cls: "warn", dot: "warn" },
+	error:   { label: "Error",      cls: "err",  dot: "err"  },
+};
+const RUN_EMOJI = { settled: "✅", aborted: "🚫", error: "❌", running: "⏳" };
+
+/* ------------------------------------------------- Telegram WebApp setup */
+
+const tg = (window.Telegram && window.Telegram.WebApp) || null;
+try {
+	if (tg && typeof tg.ready === "function") {
+		tg.ready();
+		tg.expand();
+	}
+} catch { /* no SDK: the page still works in a plain browser */ }
+
+/* ------------------------------------------------------------- helpers */
+
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({
+	"&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+}[c]));
+
+function fmtDur(ms) {
+	if (ms == null || !Number.isFinite(ms) || ms < 0) return "—";
+	if (ms < 1000) return Math.round(ms) + " ms";
+	const s = ms / 1000;
+	if (s < 60) return (Math.round(s * 10) / 10).toLocaleString("en-US") + " s";
+	const m = s / 60;
+	if (m < 60) return Math.round(m) + " m";
+	const h = m / 60;
+	if (h < 24) return (Math.round(h * 10) / 10).toLocaleString("en-US") + " h";
+	return Math.round(h / 24) + " d";
+}
+
+const fmtRel = (ts) => (Number.isFinite(ts) ? fmtDur(Math.max(0, Date.now() - ts)) + " ago" : "—");
+
+function lastOf(events, type) {
+	for (let i = events.length - 1; i >= 0; i--) {
+		if (events[i].type === type) return events[i];
+	}
+	return null;
+}
+
+/* ------------------------------------------------------ data source setup */
+
+function toRawUrl(target) {
+	const t = String(target || "").trim();
+	if (!t) return "";
+	if (/^https?:\/\//i.test(t)) {
+		const gist = t.match(/^https:\/\/gist\.github\.com\/([\w-]+)\/([a-f0-9]+)/i);
+		if (gist) return `https://gist.githubusercontent.com/${gist[1]}/${gist[2]}/raw/session.jsonl`;
+		return t;
+	}
+	const short = t.match(/^([\w-]+)\/([a-f0-9]+)$/);
+	if (short) return `https://gist.githubusercontent.com/${short[1]}/${short[2]}/raw/session.jsonl`;
+	return t;
+}
+
+function resolveTarget() {
+	let t = "";
+	const qs = new URLSearchParams(location.search);
+	t = qs.get("startapp") || qs.get("url") || "";
+	if (!t && location.hash.length > 1) {
+		const hs = new URLSearchParams(location.hash.slice(1));
+		t = hs.get("startapp") || hs.get("url") || "";
+	}
+	if (!t && tg && tg.initDataUnsafe && typeof tg.initDataUnsafe.start_param === "string") {
+		t = tg.initDataUnsafe.start_param;
+	}
+	return toRawUrl(t || DEFAULT_TARGET);
+}
+
+/* ------------------------------------------------------------- demo data */
+
+function demoEvents() {
+	const now = Date.now(), MIN = 60000;
+	return [
+		{ v: 1, type: "session", ts: now - 30 * MIN, project: "demo", cwd: "C:\\projects\\demo", session: "Auth refactor", model: "opencode-go/glm-5.3-flash" },
+
+		// r0 — a run cancelled 5 hours ago
+		{ v: 1, type: "run", ts: now - 5 * 60 * MIN, id: "r0", state: "running" },
+		{ v: 1, type: "user", ts: now - 5 * 60 * MIN + 2000, runId: "r0", text: "check the dist folder" },
+		{ v: 1, type: "tool", ts: now - 5 * 60 * MIN + 4000, id: "t0", runId: "r0", name: "bash", state: "done", input: "ls dist", output: "ls: dist: No such file or directory", durationMs: 230 },
+		{ v: 1, type: "assistant", ts: now - 5 * 60 * MIN + 6000, runId: "r0", text: "The dist folder does not exist. It looks like the build output has not been produced yet.", stopReason: "end_turn" },
+		{ v: 1, type: "run", ts: now - 5 * 60 * MIN + 7000, id: "r0", state: "aborted", durationMs: 7000, aborted: true, project: "demo" },
+
+		// r1 — a run that completed 3 minutes ago (the latest "notification")
+		{ v: 1, type: "run", ts: now - 3 * MIN - 42700, id: "r1", state: "running" },
+		{ v: 1, type: "user", ts: now - 3 * MIN - 41000, runId: "r1", text: "Run the login flow tests and then update the install section of the README" },
+		{ v: 1, type: "tool", ts: now - 3 * MIN - 39000, runId: "r1", id: "t1", name: "bash", state: "done", input: "npm test", output: "70 tests · 69 passed · 1 skipped · 0 failed", durationMs: 8400 },
+		{ v: 1, type: "tool", ts: now - 3 * MIN - 30000, runId: "r1", id: "t2", name: "edit", state: "done", input: "README.md (install section)", output: "1 file updated", durationMs: 180 },
+		{ v: 1, type: "assistant", ts: now - 3 * MIN - 25000, runId: "r1", text: "Tests pass and the README install section now reflects the new config fields. Changes:\n\n1. Added the `mirrorEnabled` field\n2. Rewrote the Gist settings section\n\nAll package tests are green.", stopReason: "end_turn" },
+		{ v: 1, type: "run", ts: now - 3 * MIN, id: "r1", state: "settled", durationMs: 42700, aborted: false, project: "demo" },
+
+		// r2 — currently running
+		{ v: 1, type: "run", ts: now - 12000, id: "r2", state: "running", project: "demo" },
+		{ v: 1, type: "user", ts: now - 11000, runId: "r2", text: "Start writing the gist client for Phase 04" },
+		{ v: 1, type: "tool", ts: now - 9000, id: "t3", runId: "r2", name: "write", state: "running", input: "src/gist.ts" },
+	];
+}
+
+/* ----------------------------------------------------------------- loading */
+
+const el = {
+	dot: document.getElementById("stateDot"),
+	stateText: document.getElementById("stateText"),
+	banner: document.getElementById("banner"),
+	footer: document.getElementById("footerLine"),
+	refresh: document.getElementById("refresh"),
+	demoBadge: document.getElementById("demoBadge"),
+	home: document.getElementById("tab-home"),
+	chat: document.getElementById("tab-chat"),
+	stats: document.getElementById("tab-stats"),
+	tabs: Array.from(document.querySelectorAll(".navlink")),
+};
+
+const TARGET = resolveTarget();
+const isDemo = !TARGET;
+let lastEvents = null;
+let loading = false;
+let lastUpdate = null; // timestamp of the last successful data load
+
+function showBanner(msg) {
+	el.banner.textContent = "";
+	const span = document.createElement("span");
+	span.textContent = msg;
+	const btn = document.createElement("button");
+	btn.textContent = "retry";
+	btn.addEventListener("click", load);
+	el.banner.append(span, btn);
+	el.banner.classList.add("show");
+}
+function clearBanner() {
+	el.banner.classList.remove("show");
+	el.banner.textContent = "";
+}
+
+function parseJsonl(text) {
+	const out = [];
+	for (const line of String(text).split("\n")) {
+		const s = line.trim();
+		if (!s) continue;
+		try {
+			const o = JSON.parse(s);
+			if (o && typeof o === "object") out.push(o);
+		} catch { /* malformed lines are skipped silently */ }
+	}
+	return out.slice(-MAX_EVENTS);
+}
+
+async function load() {
+	if (isDemo) {
+		lastEvents = demoEvents();
+		lastUpdate = Date.now();
+		render();
+		return;
+	}
+	if (loading) return;
+	loading = true;
+	el.refresh.classList.add("spin");
+	try {
+		const res = await fetch(TARGET + "?t=" + Date.now(), { cache: "no-store" });
+		if (!res.ok) throw new Error("HTTP " + res.status);
+		const text = await res.text();
+		lastEvents = parseJsonl(text);
+		lastUpdate = Date.now();
+		clearBanner();
+	} catch (err) {
+		showBanner("Failed to load: " + (err && err.message ? err.message : err));
+		if (lastEvents === null) lastEvents = [];
+	} finally {
+		loading = false;
+		el.refresh.classList.remove("spin");
+		render();
+	}
+}
+
+/* ------------------------------------------------------------------- view */
+
+function buildView(events) {
+	// Run events are state transitions (the same id appears first as "running",
+	// then as "settled/aborted"). Group them by id so each notification gets a
+	// single card; the last state and close timestamp win.
+	const runMap = new Map();
+	const runOrder = [];
+	for (const e of events) {
+		if (e.type !== "run") continue;
+		const key = e.id ?? "__anon__" + runOrder.length;
+		const prev = runMap.get(key);
+		if (!prev) {
+			runMap.set(key, { ...e, id: key });
+			runOrder.push(key);
+		} else {
+			prev.state = e.state ?? prev.state;
+			prev.durationMs = e.durationMs ?? prev.durationMs;
+			prev.aborted = e.aborted ?? prev.aborted;
+			prev.ts = e.ts;
+		}
+	}
+	const runs = runOrder.map((k) => runMap.get(k));
+	const lastRun = runs.length ? runs[runs.length - 1] : null;
+	const session = lastOf(events, "session") || {};
+	const timeline = lastRun
+		? events.filter((e) => e.runId === lastRun.id && e.type !== "run")
+		: [];
+	const allRuns = runs.slice().reverse().map((r) => {
+		let snippet = "", summary = "";
+		for (const e of events) {
+			if (e.runId !== r.id) continue;
+			if (e.type === "user" && !snippet) snippet = e.text || "";
+			if (e.type === "assistant") summary = e.text || "";
+		}
+		return { r, snippet, summary };
+	});
+	let summary = "";
+	for (let i = timeline.length - 1; i >= 0; i--) {
+		if (timeline[i].type === "assistant") { summary = timeline[i].text || ""; break; }
+	}
+	return { session, lastRun, timeline, history: allRuns.slice(1), allRuns, summary };
+}
+
+function statsOf(v) {
+	let ok = 0, problem = 0, running = 0;
+	for (const it of v.allRuns) {
+		if (it.r.state === "settled") ok++;
+		else if (it.r.state === "aborted" || it.r.state === "error") problem++;
+		else if (it.r.state === "running") running++;
+	}
+	return { total: v.allRuns.length, ok, problem, running };
+}
+
+function mergeTools(events) {
+	const out = [];
+	const seen = new Map();
+	for (const e of events) {
+		if (e.type !== "tool") { out.push(e); continue; }
+		if (!e.id) { out.push({ ...e }); continue; }
+		const prev = seen.get(e.id);
+		if (prev) {
+			prev.state = e.state ?? prev.state;
+			prev.output = e.output ?? prev.output;
+			prev.durationMs = e.durationMs ?? prev.durationMs;
+		} else {
+			const copy = { ...e };
+			seen.set(e.id, copy);
+			out.push(copy);
+		}
+	}
+	return out;
+}
+
+function toolBadge(e) {
+	if (e.state === "running") return '<span class="badge run">running…</span>';
+	if (e.state === "error") return '<span class="badge err">error</span>';
+	if (e.state === "aborted") return '<span class="badge warn">interrupted</span>';
+	return '<span class="badge ok">✓</span>';
+}
+
+function card(icon, who, bodyHtml, rightInnerHtml) {
+	return (
+		'<div class="card">' +
+		'<div class="head"><span>' + icon + '</span><span class="who">' + who + "</span>" +
+		'<span class="right">' + (rightInnerHtml || "") + "</span></div>" +
+		bodyHtml +
+		"</div>"
+	);
+}
+
+function renderHero(v) {
+	const state = RUN_STATE[v.lastRun?.state] || RUN_STATE.settled;
+	const live = v.lastRun && v.lastRun.state === "running";
+	const dur = live
+		? "duration: " + fmtDur(Date.now() - v.lastRun.ts) + " (still running)"
+		: "duration: " + fmtDur(v.lastRun?.durationMs);
+	const meta = [
+		(v.lastRun?.project || v.session.project) ? "📁 " + (v.lastRun?.project || v.session.project) : "",
+		v.session.model ? "🤖 " + v.session.model : "",
+		dur,
+		v.lastRun && v.lastRun.aborted ? "· cancelled with Esc" : "",
+	].filter(Boolean).join(" · ");
+	return (
+		'<div class="card hero">' +
+		'<div class="heroTop"><span class="dot lg ' + state.dot + '"></span>' +
+		'<span class="heroState">' + state.label + "</span>" +
+		'<span class="heroDur">' + (live ? "● live" : "") + "</span></div>" +
+		'<div class="heroMeta">' + esc(meta) + "</div>" +
+		'<div class="heroSummary' + (v.summary ? "" : " empty") + '" data-clamp>' +
+		(v.summary ? esc(v.summary) : "No summary (the notification may not have been sent either)") +
+		"</div></div>"
+	);
+}
+
+function chip(n, label, cls) {
+	return '<div class="chip ' + (cls || "") + '"><div class="n">' + n + '</div><div class="l">' + label + "</div></div>";
+}
+
+function renderStats(v, metaText, updatedText) {
+	let html = "<h2>Overview</h2>" + renderHero(v);
+	const s = statsOf(v);
+	html +=
+		'<div class="chips">' +
+		chip(s.total, "runs") +
+		chip(s.ok, "ok", "ok") +
+		(s.running ? chip(s.running, "running", "run") : "") +
+		chip(s.problem, "issues", "err") +
+		"</div>";
+	html += '<div class="meta">' + esc(metaText) + '</div><div class="updated">' + esc(updatedText) + "</div>";
+	el.stats.innerHTML = html;
+}
+
+function renderChat(v, metaText) {
+	let html = "<h2>Current run</h2>" + '<div class="meta">' + esc(metaText) + "</div>";
+	const merged = mergeTools(v.timeline);
+	if (!merged.length) {
+		html += '<div class="empty">No detail events for the latest run.</div>';
+	} else {
+		for (const e of merged) {
+			if (e.type === "user") {
+				html += card("👤", "User", '<div class="body">' + esc(e.text) + "</div>", fmtRel(e.ts));
+			} else if (e.type === "tool") {
+				const icon = TOOL_ICON[e.name] || TOOL_DEFAULT_ICON;
+				const dur = e.durationMs != null ? " · " + fmtDur(e.durationMs) : "";
+				const parts = [
+					e.input != null ? '<pre class="mono">' + esc(e.input) + "</pre>" : "",
+					e.output != null ? '<pre class="mono">' + esc(e.output) + "</pre>" : "",
+				].join("");
+				html += card(icon, esc(e.name || "tool"), parts, toolBadge(e) + "<span>" + fmtRel(e.ts) + dur + "</span>");
+			} else if (e.type === "assistant") {
+				const sr = e.stopReason === "error" ? "error · " : "";
+				html += card("🤖", "Assistant", '<div class="body clamp" data-clamp>' + esc(e.text) + "</div>", sr + fmtRel(e.ts));
+			}
+		}
+	}
+	el.chat.innerHTML = html;
+}
+
+function renderHome(v) {
+	let html = "<h2>Notifications</h2>";
+	for (const it of v.allRuns) {
+		const st = RUN_STATE[it.r.state] || RUN_STATE.settled;
+		const icon = RUN_EMOJI[it.r.state] || "✅";
+		const live = it.r.state === "running";
+		const proj = it.r.project ? "📁 " + it.r.project + " · " : "";
+		const dur = proj + (live ? fmtDur(Date.now() - it.r.ts) + " · " : fmtDur(it.r.durationMs) + " · ") + fmtRel(it.r.ts);
+		const expandable = Boolean(it.summary);
+		html +=
+			'<div class="card nrow' + (expandable ? "" : " noexpand") + '"' + (expandable ? ' data-expand' : '') + ">" +
+			'<div class="nhead"><span class="dot ' + st.dot + '"></span>' +
+			'<span class="ntitle">' + icon + " " + st.label + "</span>" +
+			'<span class="hmeta">' + esc(dur) + "</span></div>" +
+			'<div class="nsum-snippet">' + esc(it.snippet || "—") + "</div>" +
+			(expandable ? '<div class="nsum">' + esc(it.summary) + '</div><span class="nmore">tap for summary</span>' : "") +
+			"</div>";
+	}
+	el.home.innerHTML = html;
+}
+
+function render() {
+	el.demoBadge.hidden = !isDemo;
+	el.footer.textContent = isDemo
+		? "built-in sample data · for a real feed use ?startapp=<user>/<gistId>"
+		: "source: " + safeHost(TARGET);
+
+	if (!lastEvents || lastEvents.length === 0) {
+		el.dot.className = "dot";
+		el.stateText.textContent = "no data";
+		const empty = '<div class="empty">No data yet.<br>Details will appear here once you start a Pi session.</div>';
+		el.home.innerHTML = empty;
+		el.chat.innerHTML = empty;
+		el.stats.innerHTML = empty;
+		return;
+	}
+
+	const v = buildView(lastEvents);
+	const state = RUN_STATE[v.lastRun?.state] || null;
+	// status strip (visible on every tab)
+	if (state) {
+		el.dot.className = "dot " + state.dot;
+		const live = v.lastRun.state === "running";
+		const age = live ? "" : " · " + fmtRel(v.lastRun.ts);
+		el.stateText.textContent = state.label + age;
+	} else {
+		el.dot.className = "dot";
+		el.stateText.textContent = "unknown state";
+	}
+	const metaText = [
+		v.session.project ? "📁 " + v.session.project : "",
+		v.session.model ? "🤖 " + v.session.model : "",
+		v.session.session ? "🧩 " + v.session.session : "",
+	].filter(Boolean).join(" · ");
+	const updatedText = "Updated: " + (lastUpdate ? fmtRel(lastUpdate) : "—");
+
+	renderStats(v, metaText, updatedText);
+	renderChat(v, metaText);
+	renderHome(v);
+	bindCards();
+}
+
+function bindCards() {
+	document.querySelectorAll("[data-clamp]").forEach((node) => {
+		node.addEventListener("click", () => node.classList.toggle("open"));
+	});
+	document.querySelectorAll(".nrow[data-expand]").forEach((node) => {
+		node.addEventListener("click", () => node.classList.toggle("open"));
+	});
+}
+
+function safeHost(url) {
+	try { return new URL(url).host; } catch { return "gist"; }
+}
+
+/* ------------------------------------------------------------------- tabs */
+
+function switchTab(name) {
+	for (const panel of [el.home, el.chat, el.stats]) {
+		panel.hidden = panel.id !== "tab-" + name;
+	}
+	for (const btn of el.tabs) {
+		const active = btn.dataset.tab === name;
+		btn.classList.toggle("active", active);
+		btn.setAttribute("aria-selected", active ? "true" : "false");
+	}
+}
+for (const btn of el.tabs) {
+	btn.addEventListener("click", () => switchTab(btn.dataset.tab));
+}
+
+/* ------------------------------------------------------------------ timer */
+
+function tick() {
+	// periodic re-render for live duration / relative times;
+	// the actual fetch happens through load() only while the tab is visible
+	if (!document.hidden && TARGET) load();
+	else if (lastEvents && lastEvents.length) render();
+}
+
+el.refresh.addEventListener("click", load);
+document.addEventListener("visibilitychange", () => {
+	if (!document.hidden) load();
+});
+
+load();
+setInterval(tick, REFRESH_MS);
+</script>
+</body>
+</html>
