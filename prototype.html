@@ -130,6 +130,7 @@
   .bub{ padding:10px 14px; }
   .bub-user{
     background:var(--tg-theme-secondary-bg-color, #eef1f4);
+    background-image:linear-gradient(rgba(0,0,0,.10), rgba(0,0,0,.10));
     color:var(--tg-theme-text-color, #17212b);
     border-radius:16px; border-bottom-right-radius:6px;
     white-space:pre-wrap; word-break:break-word;
@@ -143,37 +144,41 @@
     padding:10px 14px calc(10px + env(safe-area-inset-bottom));
     background:var(--bg);
   }
-  .chatbarbtn{
-    width:100%; border:0; cursor:pointer; font:inherit; font-size:14px; font-weight:600;
-    padding:12px 0; border-radius:12px;
+  .chatbar{ display:flex; gap:8px; align-items:flex-end; }
+  #chatInput{
+    flex:1 1 auto; resize:none; border:0; outline:none; font:inherit;
+    line-height:1.35; padding:10px 14px; border-radius:18px;
+    background:var(--tg-theme-secondary-bg-color, #eef1f4);
+    color:var(--tg-theme-text-color, #17212b);
+    max-height:96px; overflow-y:auto;
+  }
+  #chatInput::placeholder{ color:var(--hint); }
+  .sendbtn{
+    flex:0 0 auto; width:40px; height:40px; border:0; border-radius:50%;
+    cursor:pointer; font-size:16px; line-height:1;
     background:var(--tg-theme-button-color, #3390ec);
     color:var(--tg-theme-button-text-color, #ffffff);
   }
-  .chatbarbtn:active{ opacity:.85; }
-
-  /* ---- Chat overlay ---- */
-  .chatopen{
-    flex:0 0 auto; border:0; cursor:pointer; font:inherit;
-    font-size:13px; font-weight:700; padding:8px 14px; border-radius:10px;
-    background:var(--tg-theme-button-color, #3390ec);
-    color:var(--tg-theme-button-text-color, #ffffff); white-space:nowrap;
+  .sendbtn:active{ opacity:.85; }
+  .segbar{
+    display:flex; gap:4px; background:var(--bg2);
+    padding:4px; border-radius:12px; margin-bottom:10px;
   }
-  .chatview{ position:fixed; inset:0; z-index:50; background:var(--bg); display:flex; flex-direction:column; }
-  .chathead{
-    display:flex; align-items:center; gap:10px; padding:10px 14px;
-    border-bottom:1px solid rgba(127,142,158,.12); flex:0 0 auto;
+  .seg{
+    flex:1; border:0; background:none; cursor:pointer;
+    color:var(--hint); font:inherit; font-size:13px; font-weight:600;
+    padding:8px 0; border-radius:9px;
   }
-  .backbtn{
-    border:0; background:var(--bg2); color:var(--accent);
-    width:36px; height:36px; border-radius:50%; cursor:pointer;
-    font-size:18px; line-height:1; flex:0 0 auto;
+  .seg.active{ background:var(--bg); color:var(--text); }
+  .segcount{
+    background:rgba(98,188,249,.22); color:var(--accent);
+    border-radius:8px; padding:1px 6px; font-size:10px; margin-left:2px;
   }
-  .chattitle{ font-weight:700; font-size:16px; }
-  .chatscroll{ flex:1 1 auto; overflow-y:auto; padding:12px 14px 4px; }
-  .chatview.open{ animation:chatin .18s ease-out; }
-  @keyframes chatin{ from{ transform:translateX(28px); opacity:0; } to{ transform:none; opacity:1; } }
-  .chatview .chatbar{ position:static; transform:none; width:auto; max-width:none; }
-  .chatview .chatwrap{ padding-bottom:4px; }
+  .ptag{ opacity:.75; }
+  .pdel{
+    border:0; background:none; color:var(--err); cursor:pointer;
+    font:inherit; font-size:11px; padding:0 2px; text-decoration:underline;
+  }
 
   footer{ margin:18px 0 12px; color:var(--hint); font-size:11px; text-align:center; word-break:break-all; }
   .demoBadge{ display:inline-block; margin-left:6px; border:1px solid rgba(226,163,54,.5); color:var(--warn); border-radius:8px; padding:1px 7px; font-size:10px; vertical-align:1px; }
@@ -190,29 +195,24 @@
     </div>
     <nav class="navscroll" role="tablist" id="nav">
       <button class="navlink active" data-tab="home" role="tab" aria-selected="true">Home</button>
+      <button class="navlink" data-tab="chat" role="tab" aria-selected="false">Chat</button>
       <button class="navlink" data-tab="logs" role="tab" aria-selected="false">Logs</button>
       <button class="navlink" data-tab="stats" role="tab" aria-selected="false">Stats</button>
     </nav>
-    <button id="chatOpen" class="chatopen">Chat</button>
     <button id="refresh" title="Refresh" aria-label="Refresh">⟳</button>
   </header>
 
   <main id="content">
     <div id="banner"></div>
     <section id="tab-home" role="tabpanel" aria-label="Home"></section>
+    <section id="tab-chat" role="tabpanel" aria-label="Chat" hidden></section>
     <section id="tab-logs" role="tabpanel" aria-label="Logs" hidden></section>
     <section id="tab-stats" role="tabpanel" aria-label="Stats" hidden></section>
   </main>
 
-  <div id="chatview" class="chatview" hidden>
-    <header class="chathead">
-      <button id="chatBack" class="backbtn" aria-label="Back">←</button>
-      <span class="chattitle">Chat</span>
-    </header>
-    <div id="chatContent" class="chatscroll"></div>
-    <div class="chatbar" id="chatbar">
-      <button class="chatbarbtn" id="jumpLatest">↓ Latest</button>
-    </div>
+  <div class="chatbar" id="chatbar" hidden>
+      <textarea id="chatInput" rows="1" placeholder="Write to Pi…"></textarea>
+      <button class="sendbtn" id="chatSend" aria-label="Queue message">➤</button>
   </div>
 
   <footer id="footerLine"></footer>
@@ -358,13 +358,11 @@ const el = {
 	refresh: document.getElementById("refresh"),
 	demoBadge: document.getElementById("demoBadge"),
 	home: document.getElementById("tab-home"),
-	chat: document.getElementById("chatContent"),
-	chatview: document.getElementById("chatview"),
-	chatBack: document.getElementById("chatBack"),
-	chatOpen: document.getElementById("chatOpen"),
+	chat: document.getElementById("tab-chat"),
 	logs: document.getElementById("tab-logs"),
 	chatbar: document.getElementById("chatbar"),
-	jump: document.getElementById("jumpLatest"),
+	chatSend: document.getElementById("chatSend"),
+	chatInput: document.getElementById("chatInput"),
 	stats: document.getElementById("tab-stats"),
 	tabs: Array.from(document.querySelectorAll(".navlink")),
 };
@@ -564,22 +562,24 @@ function renderStats(v, metaText, updatedText) {
 }
 
 function renderChat(v, metaText) {
-	let html = '<div class="meta" style="text-align:center">' + esc(metaText) + "</div>";
-	html += '<div class="chatwrap">';
+	lastChatV = v;
+	lastChatMeta = metaText;
+	let live = '<div class="meta" style="text-align:center">' + esc(metaText) + "</div>";
+	live += '<div class="chatwrap">';
 	const merged = mergeTools(v.timeline);
 	if (!merged.length) {
-		html += '<div class="empty">No detail events for the latest run.</div>';
+		live += '<div class="empty">No detail events for the latest run.</div>';
 	} else {
 		for (const e of merged) {
 			if (e.type === "user") {
-				html +=
+				live +=
 					'<div class="msgrow user"><div class="msgcol">' +
 					'<div class="bub bub-user" data-clamp>' + esc(e.text) + "</div>" +
 					'<div class="bub-time">' + fmtRel(e.ts) + "</div></div></div>";
 			} else if (e.type === "tool") {
 				const icon = TOOL_ICON[e.name] || TOOL_DEFAULT_ICON;
 				const dur = e.durationMs != null ? " · " + fmtDur(e.durationMs) : "";
-				html +=
+				live +=
 					'<div class="msgrow sys"><div class="syschip">' +
 					'<div class="head"><span>' + icon + '</span><span class="who">' + esc(e.name || "tool") + "</span>" +
 					'<span class="right">' + toolBadge(e) + "<span>" + fmtRel(e.ts) + dur + "</span></span></div>" +
@@ -588,17 +588,55 @@ function renderChat(v, metaText) {
 					"</div></div>";
 			} else if (e.type === "assistant") {
 				const sr = e.stopReason === "error" ? "error · " : "";
-				html +=
+				live +=
 					'<div class="msgrow pi"><div class="msgcol">' +
 					'<div class="bub-pi" data-clamp>' + esc(e.text) + "</div>" +
 					'<div class="bub-time">' + sr + fmtRel(e.ts) + "</div></div></div>";
 			}
 		}
 	}
-	html += "</div>";
-	// stick to the latest message while the overlay is open
-	if (!el.chatview.hidden) el.chat.scrollTop = el.chat.scrollHeight;
-	el.chat.innerHTML = html;
+	live += "</div>";
+
+	let pendHtml = '<div class="chatwrap">';
+	if (pending.length === 0) {
+		pendHtml += '<div class="empty">No pending messages.<br>Write one below — it queues here until two-way control ships.</div>';
+	} else {
+		for (const p of pending) {
+			pendHtml +=
+				'<div class="msgrow user"><div class="msgcol">' +
+				'<div class="bub bub-user" data-clamp>' + esc(p.text) + "</div>" +
+				'<div class="bub-time"><span class="ptag">⏳ pending · ' + fmtRel(p.ts) + '</span> · ' +
+				'<button class="pdel" data-del="' + p.id + '">remove</button></div></div></div>';
+		}
+		pendHtml += '<div class="meta" style="text-align:center">Queued locally — delivery starts when two-way control ships.</div>';
+	}
+	pendHtml += "</div>";
+
+	el.chat.innerHTML =
+		'<div class="segbar">' +
+		'<button class="seg' + (chatSeg === "live" ? " active" : "") + '" data-seg="live">Live</button>' +
+		'<button class="seg' + (chatSeg === "pending" ? " active" : "") + '" data-seg="pending">Pending' +
+		(pending.length ? ' <span class="segcount">' + pending.length + "</span>" : "") +
+		"</button></div>" +
+		'<div data-pane="live"' + (chatSeg === "live" ? "" : " hidden") + ">" + live + "</div>" +
+		'<div data-pane="pending"' + (chatSeg === "pending" ? "" : " hidden") + ">" + pendHtml + "</div>";
+
+	// seg + delete wiring (content is rebuilt on every refresh)
+	el.chat.querySelectorAll(".seg").forEach((b) => {
+		b.addEventListener("click", () => switchSeg(b.dataset.seg));
+	});
+	el.chat.querySelectorAll(".pdel").forEach((b) => {
+		b.addEventListener("click", () => {
+			pending = pending.filter((p) => String(p.id) !== b.dataset.del);
+			savePending();
+			rerenderChat();
+		});
+	});
+
+	// keep the live chat positioned at its newest message
+	if (!el.chatbar.hidden && chatSeg === "live") {
+		el.chat.scrollTop = el.chat.scrollHeight;
+	}
 }
 
 function renderLogs(v, metaText) {
@@ -707,9 +745,10 @@ function safeHost(url) {
 /* ------------------------------------------------------------------- tabs */
 
 function switchTab(name) {
-	for (const panel of [el.home, el.logs, el.stats]) {
+	for (const panel of [el.home, el.chat, el.logs, el.stats]) {
 		panel.hidden = panel.id !== "tab-" + name;
 	}
+	el.chatbar.hidden = name !== "chat";
 	for (const btn of el.tabs) {
 		const active = btn.dataset.tab === name;
 		btn.classList.toggle("active", active);
@@ -719,21 +758,56 @@ function switchTab(name) {
 for (const btn of el.tabs) {
 	btn.addEventListener("click", () => switchTab(btn.dataset.tab));
 }
-function openChat() {
-	el.chatview.hidden = false;
-	el.chatview.classList.add("open");
-	document.body.style.overflow = "hidden";
-	el.chat.scrollTop = el.chat.scrollHeight;
+const PENDING_KEY = "piDetailPending";
+let pending = loadPending();
+let chatSeg = "live";
+let lastChatV = null;
+let lastChatMeta = "";
+
+function loadPending() {
+	try {
+		const raw = JSON.parse(localStorage.getItem(PENDING_KEY) || "[]");
+		return Array.isArray(raw) ? raw : [];
+	} catch {
+		return [];
+	}
 }
-function closeChat() {
-	el.chatview.hidden = true;
-	el.chatview.classList.remove("open");
-	document.body.style.overflow = "";
+function savePending() {
+	try {
+		localStorage.setItem(PENDING_KEY, JSON.stringify(pending));
+	} catch {
+		// Storage may be unavailable inside some webviews; keep in-memory only.
+	}
 }
-el.chatOpen.addEventListener("click", openChat);
-el.chatBack.addEventListener("click", closeChat);
-el.jump.addEventListener("click", () => {
-	el.chat.scrollTop = el.chat.scrollHeight;
+function switchSeg(seg) {
+	chatSeg = seg;
+	el.chat.querySelectorAll(".seg").forEach((b) => {
+		b.classList.toggle("active", b.dataset.seg === seg);
+	});
+	const live = el.chat.querySelector('[data-pane="live"]');
+	const pend = el.chat.querySelector('[data-pane="pending"]');
+	if (live) live.hidden = seg !== "live";
+	if (pend) pend.hidden = seg !== "pending";
+}
+function rerenderChat() {
+	if (lastChatV) renderChat(lastChatV, lastChatMeta);
+}
+function sendPending() {
+	const text = (el.chatInput.value || "").trim();
+	if (!text || !lastChatV) return;
+	pending.push({ id: Date.now(), text, ts: Date.now() });
+	savePending();
+	el.chatInput.value = "";
+	el.chatInput.style.height = "auto";
+	chatSeg = "pending";
+	rerenderChat();
+}
+el.chatSend.addEventListener("click", sendPending);
+el.chatInput.addEventListener("input", () => {
+	// auto-grow up to ~4 lines; beyond that the textarea scrolls internally
+	const t = el.chatInput;
+	t.style.height = "auto";
+	t.style.height = Math.min(t.scrollHeight, 96) + "px";
 });
 
 /* ------------------------------------------------------------------ timer */
